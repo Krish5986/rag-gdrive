@@ -27,6 +27,132 @@ Google Drive → parse → chunk → embed    embed query
 
 ---
 
+## Features
+
+| Feature | Status | Details |
+|---|---|---|
+| Google Drive OAuth2 | ✅ | Connects via Desktop OAuth, token auto-saved |
+| PDF Parsing | ✅ | PyMuPDF — handles multi-column, complex layouts |
+| Google Docs Parsing | ✅ | Exported as plain text via Drive API |
+| TXT Parsing | ✅ | Direct UTF-8 decode |
+| Smart Chunking | ✅ | 512 words, 50 word overlap |
+| Batch Embeddings | ✅ | all-MiniLM-L6-v2, batch_size=32 |
+| Vector Storage | ✅ | FAISS IndexFlatIP, cosine similarity |
+| Metadata Storage | ✅ | SQLite — chunk_text, doc_id, file_name, source |
+| Incremental Sync | ✅ | Already-synced files skipped automatically |
+| Query Caching | ✅ | Repeated questions return instantly |
+| Metadata Filtering | ✅ | Search within a specific file only |
+| Source Citations | ✅ | Every answer includes source file names |
+| Docker Support | ✅ | Full Dockerfile included |
+| Interactive Test UI | ✅ | test_ui.html — no curl needed |
+
+---
+## Sample Queries and Outputs
+
+### Query 1 — Refund Policy
+**Request:**
+```json
+POST /ask
+{
+  "query": "What is the refund policy?"
+}
+```
+**Response:**
+```json
+{
+  "answer": "Customers are eligible for a full refund within 30 days of purchase. Refund requests must be submitted via email to support. Refunds are processed within 7 business days after approval. No refunds will be issued after 30 days from the date of purchase. Digital products are non-refundable once downloaded or accessed.",
+  "sources": ["NovaTech Solutions - COMPANY POLICY.txt"],
+  "cached": false
+}
+```
+
+---
+
+### Query 2 — Compliance Requirements
+**Request:**
+```json
+POST /ask
+{
+  "query": "What are the compliance requirements?"
+}
+```
+**Response:**
+```json
+{
+  "answer": "All employees must complete compliance training within 30 days of joining. Data handling must follow GDPR and ISO 27001 standards. Any data breach must be reported to the compliance team within 24 hours. Third party vendors must sign a data processing agreement before onboarding. Compliance audits are conducted quarterly.",
+  "sources": ["NovaTech Solutions - COMPANY POLICY.txt"],
+  "cached": false
+}
+```
+
+---
+
+### Query 3 — Leave Policy
+**Request:**
+```json
+POST /ask
+{
+  "query": "How many days of leave do employees get?"
+}
+```
+**Response:**
+```json
+{
+  "answer": "Full-time employees are entitled to 18 days of paid leave per year. Sick leave is capped at 10 days per year with a medical certificate required. Unused leave can be carried forward up to a maximum of 10 days. Maternity leave is 26 weeks as per government regulations.",
+  "sources": ["NovaTech Solutions - COMPANY POLICY.txt"],
+  "cached": false
+}
+```
+
+---
+
+### Query 4 — Caching Demo (same question asked twice)
+**Second request for Query 1:**
+```json
+{
+  "answer": "Customers are eligible for a full refund within 30 days...",
+  "sources": ["NovaTech Solutions - COMPANY POLICY.txt"],
+  "cached": true
+}
+```
+> `"cached": true` — returned instantly, no LLM call made
+
+---
+
+### Query 5 — Metadata Filtering
+**Request:**
+```json
+POST /ask
+{
+  "query": "What is the incident response process?",
+  "file_name": "product_sop.txt"
+}
+```
+**Response:**
+```json
+{
+  "answer": "Step 1: Incident is detected via monitoring alert or customer report. Step 2: On-call engineer acknowledges within 15 minutes. Step 3: Severity level is assigned (P1, P2, P3). Step 4: Incident channel is created in Slack. Step 5: Root cause analysis document is written within 48 hours of resolution.",
+  "sources": ["product_sop.txt"],
+  "cached": false
+}
+```
+
+---
+
+### Sync Drive Response
+```json
+POST /sync-drive
+
+{
+  "synced": [
+    {"file": "company_policy.txt", "status": "synced", "chunks": 6},
+    {"file": "product_sop.txt", "status": "synced", "chunks": 4},
+    {"file": "employee_handbook.txt", "status": "synced", "chunks": 5},
+    {"file": "old_report.pdf", "status": "skipped (already synced)"}
+  ]
+}
+```
+
 ## Tech Stack
 
 | Layer | Tool | Why |
