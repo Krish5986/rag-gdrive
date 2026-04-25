@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Highwatch RAG - Test UI</title>
+    <!--
+    ================================================================
+    test_ui.html
+    PURPOSE: A simple webpage to test our RAG API without 
+             needing to use the complex /docs swagger interface
+             
+    HOW TO USE:
+        1. Make sure uvicorn is running in terminal first
+        2. Double-click this file to open in browser
+        3. Click Sync Drive first
+        4. Then type any question and click Ask
+    ================================================================
+    -->
+    <style>
+        /* Basic page styling - centered, clean, readable */
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #f9f9f9;
+        }
+
+        /* Green button - matches Highwatch brand feel */
+        button {
+            background: #1D9E75;
+            color: white;
+            padding: 10px 24px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 15px;
+            margin-top: 8px;
+        }
+
+        button:hover {
+            background: #158a63; /* Slightly darker on hover */
+        }
+
+        /* Text input box for the question */
+        textarea {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+
+        /* Grey box where the answer appears */
+        .response {
+            background: white;
+            border: 1px solid #ddd;
+            padding: 16px;
+            border-radius: 6px;
+            margin-top: 12px;
+            white-space: pre-wrap; /* Preserves line breaks in answer */
+            line-height: 1.6;
+        }
+
+        /* Source files shown in green below the answer */
+        .sources {
+            color: #1D9E75;
+            font-weight: bold;
+            margin-top: 10px;
+            font-size: 14px;
+        }
+
+        /* Page title color */
+        h1 { color: #1D9E75; }
+
+        /* Status message box after sync */
+        .status {
+            padding: 10px;
+            border-radius: 6px;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+
+        /* Divider line between sections */
+        hr {
+            border: none;
+            border-top: 1px solid #ddd;
+            margin: 24px 0;
+        }
+
+        /* Small grey label text */
+        .label {
+            color: #666;
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ── PAGE HEADER ─────────────────────────────────────── -->
+    <h1>🔍 Highwatch RAG System</h1>
+    <p style="color:#666">Your personal ChatGPT over Google Drive documents</p>
+
+    <hr>
+
+    <!-- ── SECTION 1: SYNC DRIVE ───────────────────────────── -->
+    <!--
+        This button calls POST /sync-drive
+        It pulls all PDFs and Docs from Google Drive,
+        chunks them, embeds them, and stores in FAISS + SQLite
+        
+        Only needs to be clicked once per session
+        (or when you add new files to Drive)
+    -->
+    <h2>Step 1 — Sync Google Drive</h2>
+    <p class="label">Click once to load your Drive documents into the system</p>
+    <button onclick="syncDrive()">🔄 Sync Drive</button>
+
+    <!-- Status message appears here after sync completes -->
+    <div id="sync-status" class="status"></div>
+
+    <hr>
+
+    <!-- ── SECTION 2: ASK A QUESTION ───────────────────────── -->
+    <!--
+        This section calls POST /ask
+        It embeds the question, searches FAISS for relevant chunks,
+        sends them to Groq LLM, and returns the answer
+    -->
+    <h2>Step 2 — Ask a Question</h2>
+    <p class="label">Type any question about your documents</p>
+
+    <!-- Multi-line text box for the question -->
+    <textarea
+        id="query"
+        rows="3"
+        placeholder="e.g. What is our refund policy? / Summarize the internship assignment / What are Krish's skills?">
+    </textarea>
+
+    <br>
+    <button onclick="askQuestion()">💬 Ask</button>
+
+    <!-- Answer box — hidden until user clicks Ask -->
+    <div id="answer-box" style="display:none; margin-top:16px">
+        <h3>Answer:</h3>
+        <!-- LLM answer appears here -->
+        <div id="answer" class="response"></div>
+        <!-- Source file names appear here in green -->
+        <div id="sources" class="sources"></div>
+    </div>
+
+
+    <!-- ── JAVASCRIPT ───────────────────────────────────────── -->
+    <script>
+
+        // Base URL of our FastAPI server
+        // Must match where uvicorn is running
+        const API = "http://127.0.0.1:8000";
+
+        // ── SYNC DRIVE FUNCTION ──────────────────────────────
+        // Called when user clicks "Sync Drive" button
+        // Makes a POST request to /sync-drive
+        // Shows a summary of how many files synced/skipped/errored
+        async function syncDrive() {
+
+            // Show loading message while waiting
+            document.getElementById("sync-status").innerHTML =
+                "⏳ Syncing your Drive... this may take 1-2 minutes for large drives";
+
+            try {
+                // Call our /sync-drive API endpoint
+                const res = await fetch(`${API}/sync-drive`, { method: "POST" });
+                const data = await res.json();
+
+                // Count results by status type
+                const synced  = data.synced.filter(f => f.status.includes("synced")).length;
+                const skipped = data.synced.filter(f => f.status.includes("skipped")).length;
+                const errors  = data.synced.filter(f => f.status.includes("error")).length;
+
+                // Show summary to user
+                document.getElementById("sync-status").innerHTML =
+                    `✅ Sync complete — ${synced} new files synced, ${skipped} already existed, ${errors} errors`;
+
+            } catch(e) {
+                // If server is not running, fetch will fail
+                document.getElementById("sync-status").innerHTML =
+                    "❌ Could not reach server. Is uvicorn running?";
+            }
+        }
+
+
+        // ── ASK QUESTION FUNCTION ────────────────────────────
+        // Called when user clicks "Ask" button
+        // Sends question to /ask endpoint
+        // Displays the answer and source documents
+        async function askQuestion() {
+
+            // Get the question text from the textarea
+            const query = document.getElementById("query").value.trim();
+
+            // Don't send empty questions
+            if (!query) {
+                alert("Please type a question first!");
+                return;
+            }
+
+            // Show the answer box with loading state
+            document.getElementById("answer-box").style.display = "block";
+            document.getElementById("answer").innerText = "⏳ Thinking... searching your documents";
+            document.getElementById("sources").innerText = "";
+
+            try {
+                // Call our /ask API endpoint with the question
+                const res = await fetch(`${API}/ask`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ query: query })
+                });
+
+                const data = await res.json();
+
+                // Display the LLM's answer
+                document.getElementById("answer").innerText = data.answer;
+
+                // Display source files (shown in green)
+                // If no sources, show nothing
+                document.getElementById("sources").innerText = data.sources.length
+                    ? "📄 Sources: " + data.sources.join(", ")
+                    : "";
+
+            } catch(e) {
+                document.getElementById("answer").innerText =
+                    "❌ Error reaching server. Make sure uvicorn is running.";
+            }
+        }
+
+    </script>
+
+</body>
+</html>
