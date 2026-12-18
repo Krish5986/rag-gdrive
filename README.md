@@ -164,7 +164,7 @@ POST /sync-drive
 | Embedding | all-MiniLM-L6-v2 | Free, fast, 384-dim, CPU-friendly |
 | Vector Store | FAISS IndexFlatIP | Zero ops, exact cosine search |
 | Metadata | SQLite | No server, persistent, simple |
-| LLM | Groq LLaMA3-8b | Free tier, fast inference |
+| LLM | Groq Llama 3.3 70B | Free tier, fast inference |
 | Container | Docker | Reproducible everywhere |
 
 ---
